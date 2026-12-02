@@ -81,16 +81,6 @@ func runSetup(stateFilePath string) {
 	}
 
 	fmt.Printf("Producer address: %s\n", producerAddress)
-	currentUnixTimestamp := time.Now().Unix()
-	startDowntime := currentUnixTimestamp + downtimeStartSecondsInFuture
-	endDowntime := startDowntime + downtimeDurationSeconds
-
-	startBlock, endBlock, err := estimateDowntimeRange(startDowntime, endDowntime, producerAddress)
-	if err != nil {
-		panic(fmt.Sprintf("Failed to estimate downtime range: %v", err))
-	}
-
-	fmt.Printf("Estimated downtime range: Start: %d, End: %d\n", startBlock, endBlock)
 
 	if err := getSpans(); err != nil {
 		panic(fmt.Sprintf("Failed to get spans: %v", err))
@@ -98,9 +88,26 @@ func runSetup(stateFilePath string) {
 
 	fmt.Printf("Fetched %d spans from Heimdall\n", len(spans))
 
-	var span *spanInfo
+	// Heimdall rejects a downtime starting less than 150 blocks ahead, so the
+	// window is recomputed on every attempt: waiting for the span must not eat
+	// into the margin of a window computed before the wait.
+	var (
+		span                       *spanInfo
+		startDowntime, endDowntime int64
+		startBlock, endBlock       int64
+	)
 	deadline := time.Now().Add(120 * time.Second)
 	for {
+		startDowntime = time.Now().Unix() + downtimeStartSecondsInFuture
+		endDowntime = startDowntime + downtimeDurationSeconds
+
+		startBlock, endBlock, err = estimateDowntimeRange(startDowntime, endDowntime, producerAddress)
+		if err != nil {
+			panic(fmt.Sprintf("Failed to estimate downtime range: %v", err))
+		}
+
+		fmt.Printf("Estimated downtime range: Start: %d, End: %d\n", startBlock, endBlock)
+
 		span, err = getSpanForBlock(startBlock)
 		if err != nil {
 			panic(fmt.Sprintf("Failed to get span for start block %d: %v", startBlock, err))
