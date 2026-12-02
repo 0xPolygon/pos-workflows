@@ -349,7 +349,7 @@ wait_for_heimdall_milestone_progress() {
 get_heimdall_latest_milestone_end_block() {
   local heimdall_service=$1
   local heimdall_url
-  heimdall_url=$(kurtosis port print "$ENCLAVE_NAME" "$heimdall_service" http 2> /dev/null)
+  heimdall_url=$(get_port_url "$heimdall_service" http)
   if [ -z "$heimdall_url" ]; then
     echo ""
     return
@@ -443,6 +443,10 @@ test_fastforward_sync() {
   # propagate to logs.
   ff_log_timeout=45
   catch_up_timeout=180
+  # Blocks the network must advance after the target has stopped, and how
+  # long to wait for that.
+  target_gap=70
+  advance_timeout=180
 
   # Check if polycli is available
   if ! command -v polycli &> /dev/null; then
@@ -470,7 +474,9 @@ test_fastforward_sync() {
     echo "❌ Failed to stop validator"
     return 1
   }
+  forget_port_urls "$TARGET_VALIDATOR"
   sleep 5
+  stopped_at_block=$(get_block_number "$REFERENCE_NODE")
 
   echo "Starting uniswapv3 load test in background..."
   polycli loadtest --rpc-url "$first_rpc_url" \
@@ -483,14 +489,19 @@ test_fastforward_sync() {
   # milestones stall for longer than max_milestone_gap_seconds, bor's 30s
   # fast-forward wait will expire on restart — abort with a clear diagnostic
   # instead of proceeding to a guaranteed flake.
-  echo "Waiting 90s for network to advance (target: >64 blocks gap)..."
+  echo "Waiting up to ${advance_timeout}s for the network to advance $target_gap blocks (fast-forward needs >64)..."
   last_finalized=$(get_finalized_block "$REFERENCE_NODE")
   last_finalized_progress_at=$SECONDS
-  for ((i = 90; i > 0; i -= 10)); do
-    sleep 10
+  advance_start=$SECONDS
+  while [ $((SECONDS - advance_start)) -lt $advance_timeout ]; do
+    sleep 5
     current_block=$(get_block_number "$REFERENCE_NODE")
     current_finalized=$(get_finalized_block "$REFERENCE_NODE")
-    echo "  ${i}s remaining... Block: $current_block (+$((current_block - initial_block)) blocks), finalized: $current_finalized"
+    echo "  $((SECONDS - advance_start))s: Block: $current_block (+$((current_block - stopped_at_block)) blocks), finalized: $current_finalized"
+
+    if [ $((current_block - stopped_at_block)) -ge $target_gap ]; then
+      break
+    fi
 
     if [[ "$current_finalized" =~ ^[0-9]+$ ]] && [ "$current_finalized" -gt "$last_finalized" ]; then
       last_finalized=$current_finalized
@@ -506,7 +517,7 @@ test_fastforward_sync() {
     fi
   done
 
-  blocks_gap=$(($(get_block_number "$REFERENCE_NODE") - initial_block))
+  blocks_gap=$(($(get_block_number "$REFERENCE_NODE") - stopped_at_block))
   echo "Network advanced by $blocks_gap blocks"
   if [ "$blocks_gap" -lt 64 ]; then
     echo "❌ Block gap $blocks_gap < 64, network did not advance enough to exercise fastforward"
@@ -535,6 +546,7 @@ test_fastforward_sync() {
     kill $LOAD_PID 2> /dev/null || true
     return 1
   fi
+  forget_port_urls "$TARGET_VALIDATOR"
 
   # Primary gate: the fast-forward log must appear. This proves bor received
   # a milestone with gap > threshold inside its 30s wait, so bytecode sync
@@ -663,7 +675,7 @@ test_producer_restart_recovery() {
   fi
 
   # Map signer -> validator ID via heimdall span data.
-  local span_url=$(kurtosis port print "$ENCLAVE_NAME" "$heimdall_service" http 2> /dev/null)
+  local span_url=$(get_port_url "$heimdall_service" http)
   if [ -z "$span_url" ]; then
     echo "❌ Could not resolve heimdall HTTP URL ($heimdall_service)"
     return 1
@@ -698,6 +710,7 @@ test_producer_restart_recovery() {
     echo "❌ Failed to start $target_service"
     return 1
   fi
+  forget_port_urls "$target_service"
 
   # Watch for new seal events from the restarted producer. With a healthy
   # mainLoop, the producer resumes sealing within ~10s of restart. A
@@ -867,7 +880,7 @@ print_released_stateless_import_errors() {
 #     disrupts heimdall milestone consensus, which would skew the
 #     settlement-latency thresholds of any test downstream.
 test_block_hash_consensus || exit 1
-test_released_stateless_consumer_sync "pristine network" || exit 1
+test_released_stateless_consumer_sync "pristine network" 180 30 || exit 1
 test_fastforward_sync || exit 1
 test_milestone_settlement_latency_resilience || exit 1
 test_load_with_rotation || exit 1

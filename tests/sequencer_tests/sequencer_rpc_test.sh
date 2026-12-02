@@ -180,8 +180,17 @@ test_preconf_matches_canonical() {
   # Stop adding load first, or the tail of the sample is still in flight.
   stop_load
 
-  echo "Letting the chain settle for ${PRECONF_SETTLE_SECONDS}s"
-  sleep "$PRECONF_SETTLE_SECONDS"
+  # The sample comes from one sender and was recorded in pending-block order,
+  # so the last hash has the highest nonce and is the last to canonicalise.
+  echo "Waiting up to ${PRECONF_SETTLE_SECONDS}s for the sample to canonicalise"
+  local settle_start=$SECONDS last_hash
+  last_hash=$(tail -1 "$SENT_HASHES")
+  while [ $((SECONDS - settle_start)) -lt "$PRECONF_SETTLE_SECONDS" ]; do
+    if [ "$(rpc_call "$RPC_NODE" "eth_getTransactionReceipt" '["'"$last_hash"'"]' | jq -r '.result.blockHash // "null"')" != "null" ]; then
+      break
+    fi
+    sleep 2
+  done
 
   local hash resp status block_hash matched=0 missing=0 mismatched=0
   while read -r hash; do

@@ -266,26 +266,30 @@ test_recovery_floors_at_finality() {
   echo ""
 
   start_store
-  echo "Store restarted; settling for ${RECOVERY_SETTLE_SECONDS}s..."
-  sleep "$RECOVERY_SETTLE_SECONDS"
+  echo "Store restarted; waiting for the floored backfill and every publisher to go live..."
 
-  local start_time=$SECONDS elapsed jumps floor_lines live
+  # The log grep reads every validator's full log, so it only runs once the
+  # metric says there is a jump to find.
+  local start_time=$SECONDS elapsed jumps floor_lines=0 live
   while true; do
     elapsed=$((SECONDS - start_time))
     if [ $elapsed -gt "$RECOVERY_TIMEOUT_SECONDS" ]; then
-      echo "Timeout waiting for the floored backfill (after ${RECOVERY_TIMEOUT_SECONDS}s)"
+      echo "Timeout waiting for recovery (after ${RECOVERY_TIMEOUT_SECONDS}s): forwardjump=$jumps floor-logs=$floor_lines live=$live/${#VALIDATORS[@]}"
       grep_validator_logs "Sequencer backfill|jumping finalized" | tail -20
       return 1
     fi
 
     jumps=$(sum_validator_metric "sequencer_reconcile_forwardjump")
-    floor_lines=$(grep_validator_logs "Sequencer backfill jumping finalized heights" | wc -l | tr -d ' ')
-
-    if [ "$jumps" -ge 1 ] && [ "$floor_lines" -ge 1 ]; then
-      break
+    live=$(count_validators_with_metric "sequencer_publish_state" "1")
+    if [ "$jumps" -ge 1 ] && [ "$live" -eq "${#VALIDATORS[@]}" ]; then
+      floor_lines=$(grep_validator_logs "Sequencer backfill jumping finalized heights" | wc -l | tr -d ' ')
+      if [ "$floor_lines" -ge 1 ]; then
+        echo "Recovered in ${elapsed}s"
+        break
+      fi
     fi
 
-    echo "Waiting for recovery: forwardjump=$jumps floor-logs=$floor_lines"
+    echo "Waiting for recovery: forwardjump=$jumps floor-logs=$floor_lines live=$live/${#VALIDATORS[@]} (${elapsed}s)"
     sleep "$SLEEP_INTERVAL"
   done
 
@@ -301,21 +305,21 @@ test_recovery_floors_at_finality() {
     return 1
   fi
 
-  live=$(count_validators_with_metric "sequencer_publish_state" "1")
-  if [ "$live" -ne "${#VALIDATORS[@]}" ]; then
-    echo "Only $live/${#VALIDATORS[@]} publishers live after recovery"
-    return 1
-  fi
-
   # Publishing resumes: entries keep advancing after the recovery.
   local before after
   before=$(sum_validator_metric "sequencer_publish_entries")
-  sleep 20
-  after=$(sum_validator_metric "sequencer_publish_entries")
-  if [ "$after" -le "$before" ]; then
-    echo "Publishing did not resume after recovery ($before -> $after entries)"
-    return 1
-  fi
+  start_time=$SECONDS
+  while true; do
+    sleep 2
+    after=$(sum_validator_metric "sequencer_publish_entries")
+    if [ "$after" -gt "$before" ]; then
+      break
+    fi
+    if [ $((SECONDS - start_time)) -gt 30 ]; then
+      echo "Publishing did not resume after recovery ($before -> $after entries)"
+      return 1
+    fi
+  done
 
   echo "Recovery verified: forwardjump=$jumps supersede=0 publishers=$live entries $before -> $after"
 }
