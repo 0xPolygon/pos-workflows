@@ -20,7 +20,7 @@ TC_INTERFACE=${TC_INTERFACE:-"eth0"}
 # One episode: hold the fault, then let the chain settle before asserting.
 # Both are deliberately short — the point is whether the invariants hold, not
 # how long a devnet can survive.
-CHAOS_HOLD_SECONDS=${CHAOS_HOLD_SECONDS:-45}
+CHAOS_HOLD_SECONDS=${CHAOS_HOLD_SECONDS:-25}
 CHAOS_SETTLE_SECONDS=${CHAOS_SETTLE_SECONDS:-60}
 CHAOS_RECOVER_TIMEOUT=${CHAOS_RECOVER_TIMEOUT:-180}
 

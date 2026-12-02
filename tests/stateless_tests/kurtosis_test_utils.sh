@@ -3,6 +3,8 @@
 # Utility functions for kurtosis stateless sync tests
 # Configuration parameters - adjust these as needed
 
+source "$(dirname "${BASH_SOURCE[0]}")/../kurtosis_port_utils.sh"
+
 # Test configuration
 TARGET_BLOCK=${TARGET_BLOCK:-32}
 TEST_TIMEOUT_SECONDS=${TEST_TIMEOUT_SECONDS:-1800} # 30 minutes
@@ -56,7 +58,7 @@ check_required_tools() {
 # Function to get RPC URL for a service
 get_rpc_url() {
   local service_name=$1
-  kurtosis port print $ENCLAVE_NAME $service_name rpc 2> /dev/null || echo ""
+  get_port_url "$service_name" rpc
 }
 
 # Function to get block number from a specific service using cast
@@ -397,7 +399,7 @@ get_reorg_count() {
   local service_name=$1
 
   # Get metrics port URL
-  local metrics_url=$(kurtosis port print "$ENCLAVE_NAME" "$service_name" metrics 2> /dev/null)
+  local metrics_url=$(get_port_url "$service_name" metrics)
 
   if [ -n "$metrics_url" ]; then
     # Query prometheus metrics and extract reorg count
@@ -417,7 +419,7 @@ get_reorg_count() {
 get_peer_drops() {
   local service_name=$1
   local metrics_url
-  metrics_url=$(kurtosis port print "$ENCLAVE_NAME" "$service_name" metrics 2> /dev/null)
+  metrics_url=$(get_port_url "$service_name" metrics)
   [ -n "$metrics_url" ] || return 0
   local drops
   drops=$(curl -s "${metrics_url}/debug/metrics/prometheus" | grep -e "^p2p_peers_drops " | awk '{print $2}' 2> /dev/null)

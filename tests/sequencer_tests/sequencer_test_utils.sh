@@ -2,6 +2,7 @@
 
 # Utility functions for kurtosis sequence-store e2e tests.
 # Requires ENCLAVE_NAME from env; curl + jq only (no cast/polycli).
+source "$(dirname "${BASH_SOURCE[0]}")/../kurtosis_port_utils.sh"
 
 # Test configuration
 START_BLOCK=${START_BLOCK:-16}
@@ -10,13 +11,12 @@ SLEEP_INTERVAL=${SLEEP_INTERVAL:-10}
 
 # Store outage window. Must exceed the publisher's 40-block backfill depth
 # cap AND typical milestone lag so the recovery exercises the finality
-# floor: at 4s blocks, 300s ~= 75 blocks — the shape proven on devnets.
-OUTAGE_SECONDS=${OUTAGE_SECONDS:-300}
+# floor: at 2s blocks, 150s ~= 75 blocks — the shape proven on devnets.
+OUTAGE_SECONDS=${OUTAGE_SECONDS:-150}
 # Blocks the chain must produce during the outage (target ~75; slack for a
 # loaded runner). Production never waits on the store — a stall is a bug.
 MIN_OUTAGE_BLOCKS=${MIN_OUTAGE_BLOCKS:-60}
-RECOVERY_SETTLE_SECONDS=${RECOVERY_SETTLE_SECONDS:-150}
-RECOVERY_TIMEOUT_SECONDS=${RECOVERY_TIMEOUT_SECONDS:-240}
+RECOVERY_TIMEOUT_SECONDS=${RECOVERY_TIMEOUT_SECONDS:-390}
 
 # Producer takeover. Probe window to spot the active producer, then how long
 # to allow for downtime rotation + resumed production, and for the stopped
@@ -72,7 +72,7 @@ setup_service_lists() {
 
 get_rpc_url() {
   local service_name=$1
-  kurtosis port print "$ENCLAVE_NAME" "$service_name" rpc 2> /dev/null || echo ""
+  get_port_url "$service_name" rpc
 }
 
 get_block_number() {
@@ -95,7 +95,7 @@ get_metric() {
   local service_name=$1
   local metric=$2
   local addr
-  addr=$(kurtosis port print "$ENCLAVE_NAME" "$service_name" metrics 2> /dev/null | sed 's|^http://||')
+  addr=$(get_port_url "$service_name" metrics | sed 's|^http://||')
   if [ -z "$addr" ]; then
     echo "0"
     return
@@ -136,7 +136,7 @@ count_validators_with_metric() {
 dump_sequencer_metric_presence() {
   local service addr series state
   for service in "${VALIDATORS[@]}"; do
-    addr=$(kurtosis port print "$ENCLAVE_NAME" "$service" metrics 2> /dev/null | sed 's|^http://||')
+    addr=$(get_port_url "$service" metrics | sed 's|^http://||')
     series=$(curl -s "http://${addr}/debug/metrics/prometheus" | grep -c "^sequencer_" || true)
     state=$(get_metric "$service" "sequencer_publish_state")
     echo "  $service: sequencer series=$series publish_state=$state"
@@ -172,11 +172,13 @@ start_store() {
 stop_validator() {
   echo "Stopping validator $1..."
   kurtosis service stop "$ENCLAVE_NAME" "$1"
+  forget_port_urls "$1"
 }
 
 start_validator() {
   echo "Starting validator $1..."
   kurtosis service start "$ENCLAVE_NAME" "$1"
+  forget_port_urls "$1"
 }
 
 # Raw JSON-RPC POST against a service; prints the response body, empty when
