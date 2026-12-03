@@ -102,7 +102,8 @@ echo "$PIPELINED_PLAIN_RPC: src=$src mismatch=$mismatch witness=$witness"
 # track each other 1:1 (small tolerance for the in-flight block at sample
 # time). This is the assertion that proves stateless nodes are consuming
 # pipelined-SRC-produced witnesses rather than inline ones.
-read -r src mismatch witness <<< "$(pipeline_metrics "$PIPELINED_WITNESS_RPC")"
+metrics=$(pipeline_metrics "$PIPELINED_WITNESS_RPC")
+read -r src mismatch witness <<< "$metrics"
 echo "$PIPELINED_WITNESS_RPC: src=$src mismatch=$mismatch witness=$witness"
 [ "${mismatch%.*}" -eq 0 ] || fail "$PIPELINED_WITNESS_RPC: root mismatch detected"
 diff=$((${witness%.*} - ${src%.*}))
