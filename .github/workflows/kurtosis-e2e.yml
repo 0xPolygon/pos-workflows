@@ -70,12 +70,38 @@ jobs:
           path: heimdall-v2-image.tar.gz
           retention-days: 1
 
+  dependency-image-cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+      id-token: write
+    steps:
+      - name: Checkout kurtosis-pos
+        uses: actions/checkout@v7
+        with:
+          repository: 0xPolygon/kurtosis-pos
+          ref: v1.5.0
+
+      - name: Restore dependency images
+        uses: ./.github/actions/kurtosis/setup
+        with:
+          main_branch: main
+
+      - name: Save dependency images
+        uses: ./.github/actions/kurtosis/cleanup
+        with:
+          main_branch: main
+          save_cache: "true"
+
   e2e-tests:
     env:
       ENCLAVE_NAME: kurtosis-e2e
     needs:
       - build-bor
       - build-heimdall-v2
+      - dependency-image-cache
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -205,6 +231,7 @@ jobs:
     needs:
       - build-bor
       - build-heimdall-v2
+      - dependency-image-cache
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -299,6 +326,7 @@ jobs:
     needs:
       - build-bor
       - build-heimdall-v2
+      - dependency-image-cache
     # The sequence-store image is a private ghcr package. Fork pull_request
     # runs get neither repository secrets nor a token that can read it, so
     # the suite would only fail at the pull; run it for trusted refs only.
