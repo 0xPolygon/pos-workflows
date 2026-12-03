@@ -50,6 +50,18 @@ metric() {
   curl -s -m 10 "$url/debug/metrics/prometheus" | awk -v m="$name" '$1 == m {print $2; found=1} END {if (!found) print 0}'
 }
 
+pipeline_metrics() {
+  local service=$1 url snapshot
+  url=$(kurtosis port print "$ENCLAVE_NAME" "$service" metrics)
+  snapshot=$(curl -s -m 10 "$url/debug/metrics/prometheus")
+  awk '
+    $1 == "chain_imports_pipelined_src_count" { src = $2 }
+    $1 == "chain_imports_pipelined_root_mismatch" { mismatch = $2 }
+    $1 == "chain_witness_size_bytes_count" { witness = $2 }
+    END { print src + 0, mismatch + 0, witness + 0 }
+  ' <<< "$snapshot"
+}
+
 echo "=== Pipeline metrics per node role ==="
 # src and witness counters only move on the import path, and a validator
 # that dominates block production imports next to nothing (it seals its
@@ -90,9 +102,7 @@ echo "$PIPELINED_PLAIN_RPC: src=$src mismatch=$mismatch witness=$witness"
 # track each other 1:1 (small tolerance for the in-flight block at sample
 # time). This is the assertion that proves stateless nodes are consuming
 # pipelined-SRC-produced witnesses rather than inline ones.
-src=$(metric "$PIPELINED_WITNESS_RPC" chain_imports_pipelined_src_count)
-mismatch=$(metric "$PIPELINED_WITNESS_RPC" chain_imports_pipelined_root_mismatch)
-witness=$(metric "$PIPELINED_WITNESS_RPC" chain_witness_size_bytes_count)
+read -r src mismatch witness <<< "$(pipeline_metrics "$PIPELINED_WITNESS_RPC")"
 echo "$PIPELINED_WITNESS_RPC: src=$src mismatch=$mismatch witness=$witness"
 [ "${mismatch%.*}" -eq 0 ] || fail "$PIPELINED_WITNESS_RPC: root mismatch detected"
 diff=$((${witness%.*} - ${src%.*}))
