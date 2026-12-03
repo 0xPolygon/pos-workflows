@@ -52,8 +52,8 @@ metric() {
 
 pipeline_metrics() {
   local service=$1 url snapshot
-  url=$(kurtosis port print "$ENCLAVE_NAME" "$service" metrics)
-  snapshot=$(curl -s -m 10 "$url/debug/metrics/prometheus")
+  url=$(kurtosis port print "$ENCLAVE_NAME" "$service" metrics) || return
+  snapshot=$(curl -s -m 10 "$url/debug/metrics/prometheus") || return
   awk '
     $1 == "chain_imports_pipelined_src_count" { src = $2 }
     $1 == "chain_imports_pipelined_root_mismatch" { mismatch = $2 }
