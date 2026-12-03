@@ -302,10 +302,16 @@ test_large_calldata_does_not_wedge_the_store() {
   # own publishing and never re-enable it, so the chain keeps building while
   # that node silently stops preconfirming. Checked per publisher for that
   # reason.
-  local live
-  live=$(count_validators_with_metric "sequencer_publish_state" "1")
+  local start_time=$SECONDS live
+  while [ $((SECONDS - start_time)) -lt "$CHAOS_SETTLE_SECONDS" ]; do
+    live=$(count_validators_with_metric "sequencer_publish_state" "1")
+    if [ "$live" -eq "${#VALIDATORS[@]}" ]; then
+      break
+    fi
+    sleep "$SLEEP_INTERVAL"
+  done
   if [ "$live" -ne "${#VALIDATORS[@]}" ]; then
-    echo "  only $live/${#VALIDATORS[@]} publishers live after the burst"
+    echo "  only $live/${#VALIDATORS[@]} publishers live ${CHAOS_SETTLE_SECONDS}s after the burst"
     dump_sequencer_metric_presence
     grep_validator_logs "Sequencer publishing disabled|ACK_STATUS_MALFORMED" | tail -5
     return 1
