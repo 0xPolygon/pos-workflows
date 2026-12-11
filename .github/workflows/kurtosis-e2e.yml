@@ -84,6 +84,14 @@ jobs:
           repository: 0xPolygon/kurtosis-pos
           ref: v1.5.0
 
+      - name: Check exact dependency cache
+        id: dependency-cache
+        uses: actions/cache/restore@v5
+        with:
+          lookup-only: true
+          path: ${{ runner.temp }}/docker-images
+          key: docker-images-main-${{ github.sha }}
+
       - name: Restore dependency images
         uses: ./.github/actions/kurtosis/setup
         with:
@@ -92,6 +100,7 @@ jobs:
       # The setup action's post-step uploads this directory. Using the cleanup
       # action here as well registers a second upload for the same cache key.
       - name: Stage dependency images
+        if: steps.dependency-cache.outputs.cache-hit != 'true'
         env:
           CACHE_FOLDER: ${{ runner.temp }}/docker-images
         run: |
