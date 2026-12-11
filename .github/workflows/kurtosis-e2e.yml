@@ -89,11 +89,22 @@ jobs:
         with:
           main_branch: main
 
-      - name: Save dependency images
-        uses: ./.github/actions/kurtosis/cleanup
-        with:
-          main_branch: main
-          save_cache: "true"
+      # The setup action's post-step uploads this directory. Using the cleanup
+      # action here as well registers a second upload for the same cache key.
+      - name: Stage dependency images
+        env:
+          CACHE_FOLDER: ${{ runner.temp }}/docker-images
+        run: |
+          mkdir -p "$CACHE_FOLDER"
+          pids=()
+          while IFS= read -r image; do
+            name=${image//[\/:]/_}
+            docker save "$image" -o "$CACHE_FOLDER/$name.tar" &
+            pids+=("$!")
+          done < <(docker images --filter dangling=false --format '{{.Repository}}:{{.Tag}}')
+          for pid in "${pids[@]}"; do
+            wait "$pid"
+          done
 
   e2e-tests:
     env:
