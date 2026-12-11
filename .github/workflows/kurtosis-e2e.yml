@@ -70,12 +70,58 @@ jobs:
           path: heimdall-v2-image.tar.gz
           retention-days: 1
 
+  dependency-image-cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+      id-token: write
+    steps:
+      - name: Checkout kurtosis-pos
+        uses: actions/checkout@v7
+        with:
+          repository: 0xPolygon/kurtosis-pos
+          ref: v1.5.0
+
+      - name: Check exact dependency cache
+        id: dependency-cache
+        uses: actions/cache/restore@v5
+        with:
+          lookup-only: true
+          path: ${{ runner.temp }}/docker-images
+          key: docker-images-main-${{ github.sha }}
+
+      - name: Restore dependency images
+        uses: ./.github/actions/kurtosis/setup
+        with:
+          main_branch: main
+
+      # The setup action's post-step uploads this directory. Using the cleanup
+      # action here as well registers a second upload for the same cache key.
+      - name: Stage dependency images
+        if: steps.dependency-cache.outputs.cache-hit != 'true'
+        env:
+          CACHE_FOLDER: ${{ runner.temp }}/docker-images
+        run: |
+          mkdir -p "$CACHE_FOLDER"
+          pids=()
+          while IFS= read -r image; do
+            name=${image//[\/:]/_}
+            docker save "$image" -o "$CACHE_FOLDER/$name.tar" &
+            pids+=("$!")
+          done < <(docker images --filter dangling=false --format '{{.Repository}}:{{.Tag}}')
+          for pid in "${pids[@]}"; do
+            wait "$pid"
+          done
+
   e2e-tests:
     env:
       ENCLAVE_NAME: kurtosis-e2e
     needs:
       - build-bor
       - build-heimdall-v2
+      - dependency-image-cache
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -205,6 +251,7 @@ jobs:
     needs:
       - build-bor
       - build-heimdall-v2
+      - dependency-image-cache
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -299,6 +346,7 @@ jobs:
     needs:
       - build-bor
       - build-heimdall-v2
+      - dependency-image-cache
     # The sequence-store image is a private ghcr package. Fork pull_request
     # runs get neither repository secrets nor a token that can read it, so
     # the suite would only fail at the pull; run it for trusted refs only.
