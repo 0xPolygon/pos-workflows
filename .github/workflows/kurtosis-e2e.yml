@@ -16,6 +16,9 @@ concurrency:
   group: kurtosis-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   POLYCLI_VERSION: v0.1.103
   # sequence-store publishes `dev` on every push to its default branch and
@@ -47,7 +50,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            git diff --name-only "$BASE_SHA" "$HEAD_SHA" |
+            git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA" |
               .github/scripts/select-kurtosis-suites.sh "$EVENT_NAME" >> "$GITHUB_OUTPUT"
           else
             .github/scripts/select-kurtosis-suites.sh "$EVENT_NAME" </dev/null >> "$GITHUB_OUTPUT"
