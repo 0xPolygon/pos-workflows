@@ -148,7 +148,7 @@ runs:
 
     - name: Upload network diagnostics
       if: steps.enclave-check.outputs.ENCLAVE_EXISTS == 'true'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: network-diagnostics-${{ github.run_id }}
         path: ./network-diagnostics.txt
@@ -222,7 +222,7 @@ runs:
 
     - name: Upload devnet state
       if: steps.enclave-check.outputs.ENCLAVE_EXISTS == 'true'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: devnet-state-${{ github.run_id }}
         path: ./devnet-state/
