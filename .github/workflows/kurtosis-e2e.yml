@@ -16,6 +16,9 @@ concurrency:
   group: kurtosis-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   POLYCLI_VERSION: v0.1.103
   # sequence-store publishes `dev` on every push to its default branch and
@@ -31,6 +34,7 @@ jobs:
       - name: Checkout bor
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: 0xPolygon/bor
           ref: develop
 
@@ -54,6 +58,7 @@ jobs:
       - name: Checkout heimdall-v2
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: 0xPolygon/heimdall-v2
           ref: develop
 
@@ -86,6 +91,7 @@ jobs:
       - name: Checkout kurtosis-pos
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: 0xPolygon/kurtosis-pos
           ref: v1.5.1
 
@@ -97,6 +103,7 @@ jobs:
       - name: Checkout pos-workflows
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.sha }}
           path: pos-workflows
 
@@ -215,6 +222,7 @@ jobs:
       - name: Checkout kurtosis-pos
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: 0xPolygon/kurtosis-pos
           ref: v1.5.1
 
@@ -226,6 +234,7 @@ jobs:
       - name: Checkout pos-workflows
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.sha }}
           path: pos-workflows
 
@@ -319,6 +328,7 @@ jobs:
       - name: Checkout kurtosis-pos
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: 0xPolygon/kurtosis-pos
           ref: v1.5.1
 
@@ -330,6 +340,7 @@ jobs:
       - name: Checkout pos-workflows
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.sha }}
           path: pos-workflows
 
