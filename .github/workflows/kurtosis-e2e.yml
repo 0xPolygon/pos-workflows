@@ -136,6 +136,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: 'stable'
+          cache-dependency-path: pos-workflows/tests/rpc_tests/go.sum
 
       - name: Install polycli
         run: |
