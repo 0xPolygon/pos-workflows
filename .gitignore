@@ -1,0 +1,3 @@
+# Binaries left behind by `go build` in the Go test programs
+/tests/rpc_tests/rpc-tests
+/tests/producer_planned_downtime/producer-planned-downtime
