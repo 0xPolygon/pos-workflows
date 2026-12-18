@@ -16,6 +16,9 @@ concurrency:
   group: kurtosis-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   POLYCLI_VERSION: v0.1.103
   # sequence-store publishes `dev` on every push to its default branch and
@@ -24,7 +27,38 @@ env:
   SEQUENCE_STORE_TAG: dev
 
 jobs:
+  changes:
+    name: Select suites
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      e2e: ${{ steps.select.outputs.e2e }}
+      stateless: ${{ steps.select.outputs.stateless }}
+      sequencer: ${{ steps.select.outputs.sequencer }}
+      any: ${{ steps.select.outputs.any }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Select suites for changed paths
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA" |
+              .github/scripts/select-kurtosis-suites.sh "$EVENT_NAME" >> "$GITHUB_OUTPUT"
+          else
+            .github/scripts/select-kurtosis-suites.sh "$EVENT_NAME" </dev/null >> "$GITHUB_OUTPUT"
+          fi
+
   build-bor:
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -48,6 +82,8 @@ jobs:
           retention-days: 1
 
   build-heimdall-v2:
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -74,8 +110,10 @@ jobs:
     env:
       ENCLAVE_NAME: kurtosis-e2e
     needs:
+      - changes
       - build-bor
       - build-heimdall-v2
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -203,8 +241,10 @@ jobs:
     env:
       ENCLAVE_NAME: kurtosis-stateless-e2e
     needs:
+      - changes
       - build-bor
       - build-heimdall-v2
+    if: needs.changes.outputs.stateless == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -297,12 +337,15 @@ jobs:
     env:
       ENCLAVE_NAME: kurtosis-sequencer-e2e
     needs:
+      - changes
       - build-bor
       - build-heimdall-v2
     # The sequence-store image is a private ghcr package. Fork pull_request
     # runs get neither repository secrets nor a token that can read it, so
     # the suite would only fail at the pull; run it for trusted refs only.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      needs.changes.outputs.sequencer == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     # Three suites share one enclave: functional, rpc (~5m), chaos (~10m).
     timeout-minutes: 75
@@ -424,3 +467,45 @@ jobs:
         with:
           main_branch: main
           enclave_name: ${{ env.ENCLAVE_NAME }}
+
+  kurtosis-e2e:
+    name: Kurtosis E2E
+    if: always()
+    needs:
+      - changes
+      - build-bor
+      - build-heimdall-v2
+      - e2e-tests
+      - stateless-e2e-tests
+      - sequencer-e2e-tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check selected suites
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BUILD_BOR_RESULT: ${{ needs.build-bor.result }}
+          BUILD_HEIMDALL_RESULT: ${{ needs.build-heimdall-v2.result }}
+          E2E_SELECTED: ${{ needs.changes.outputs.e2e }}
+          E2E_RESULT: ${{ needs.e2e-tests.result }}
+          STATELESS_SELECTED: ${{ needs.changes.outputs.stateless }}
+          STATELESS_RESULT: ${{ needs.stateless-e2e-tests.result }}
+          SEQUENCER_REQUIRED: ${{ needs.changes.outputs.sequencer == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+          SEQUENCER_RESULT: ${{ needs.sequencer-e2e-tests.result }}
+        run: |
+          if [[ "$CHANGES_RESULT" != "success" || "$BUILD_BOR_RESULT" != "success" || "$BUILD_HEIMDALL_RESULT" != "success" ]]; then
+            echo "Suite selection or image build failed"
+            exit 1
+          fi
+
+          if [[ "$E2E_SELECTED" == "true" && "$E2E_RESULT" != "success" ]]; then
+            echo "Selected e2e suite did not pass: $E2E_RESULT"
+            exit 1
+          fi
+          if [[ "$STATELESS_SELECTED" == "true" && "$STATELESS_RESULT" != "success" ]]; then
+            echo "Selected stateless suite did not pass: $STATELESS_RESULT"
+            exit 1
+          fi
+          if [[ "$SEQUENCER_REQUIRED" == "true" && "$SEQUENCER_RESULT" != "success" ]]; then
+            echo "Selected sequencer suite did not pass: $SEQUENCER_RESULT"
+            exit 1
+          fi
