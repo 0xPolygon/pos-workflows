@@ -134,10 +134,10 @@ jobs:
           docker images heimdall-v2:local --format "{{.ID}} {{.CreatedAt}}"
 
       - name: Kurtosis run
-        run: kurtosis run --args-file=kurtosis-e2e.yml --enclave=${{ env.ENCLAVE_NAME }} .
+        run: kurtosis run --args-file=kurtosis-e2e.yml --enclave="$ENCLAVE_NAME" .
 
       - name: Inspect enclave
-        run: kurtosis enclave inspect ${{ env.ENCLAVE_NAME }}
+        run: kurtosis enclave inspect "$ENCLAVE_NAME"
 
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -147,7 +147,7 @@ jobs:
       - name: Install polycli
         run: |
           tmp_dir=$(mktemp -d)
-          curl -L https://github.com/0xPolygon/polygon-cli/releases/download/${{ env.POLYCLI_VERSION }}/polycli_${{ env.POLYCLI_VERSION }}_linux_amd64.tar.gz | tar -xz -C "$tmp_dir"
+          curl -L "https://github.com/0xPolygon/polygon-cli/releases/download/${POLYCLI_VERSION}/polycli_${POLYCLI_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$tmp_dir"
           mv "$tmp_dir"/* /usr/local/bin/polycli
           rm -rf "$tmp_dir"
           sudo chmod +x /usr/local/bin/polycli
@@ -162,7 +162,8 @@ jobs:
         id: rpc-tests
         working-directory: pos-workflows/tests/rpc_tests
         run: |
-          export RPC_URL=$(kurtosis port print ${{ env.ENCLAVE_NAME }} l2-el-1-bor-heimdall-v2-validator rpc)
+          RPC_URL=$(kurtosis port print "$ENCLAVE_NAME" l2-el-1-bor-heimdall-v2-validator rpc)
+          export RPC_URL
           export PRIV_KEY="0xd40311b5a5ca5eaeb48dfba5403bde4993ece8eccf4190e98e19fcd4754260ea"
           go run . --priv-key "$PRIV_KEY" --rpc-url "$RPC_URL" --log-req-res true
 
@@ -270,15 +271,15 @@ jobs:
           docker images heimdall-v2:local --format "{{.ID}} {{.CreatedAt}}"
 
       - name: Kurtosis run
-        run: kurtosis run --args-file=kurtosis-stateless-e2e.yml --enclave ${{ env.ENCLAVE_NAME }} .
+        run: kurtosis run --args-file=kurtosis-stateless-e2e.yml --enclave "$ENCLAVE_NAME" .
 
       - name: Inspect enclave
-        run: kurtosis enclave inspect ${{ env.ENCLAVE_NAME }}
+        run: kurtosis enclave inspect "$ENCLAVE_NAME"
 
       - name: Install polycli
         run: |
           tmp_dir=$(mktemp -d)
-          curl -L https://github.com/0xPolygon/polygon-cli/releases/download/${{ env.POLYCLI_VERSION }}/polycli_${{ env.POLYCLI_VERSION }}_linux_amd64.tar.gz | tar -xz -C "$tmp_dir"
+          curl -L "https://github.com/0xPolygon/polygon-cli/releases/download/${POLYCLI_VERSION}/polycli_${POLYCLI_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$tmp_dir"
           mv "$tmp_dir"/* /usr/local/bin/polycli
           rm -rf "$tmp_dir"
           sudo chmod +x /usr/local/bin/polycli
@@ -383,21 +384,21 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.SEQUENCE_STORE_GHCR_TOKEN != '' && secrets.SEQUENCE_STORE_GHCR_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
-          echo "$GHCR_TOKEN" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-          docker pull ghcr.io/0xpolygon/sequence-store:${{ env.SEQUENCE_STORE_TAG }}
-          docker tag ghcr.io/0xpolygon/sequence-store:${{ env.SEQUENCE_STORE_TAG }} seqstore:local
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull ghcr.io/0xpolygon/sequence-store:"$SEQUENCE_STORE_TAG"
+          docker tag ghcr.io/0xpolygon/sequence-store:"$SEQUENCE_STORE_TAG" seqstore:local
           docker images seqstore:local --format "{{.ID}} {{.CreatedAt}}"
 
       - name: Kurtosis run
-        run: kurtosis run --args-file=kurtosis-sequencer-e2e.yml --enclave ${{ env.ENCLAVE_NAME }} .
+        run: kurtosis run --args-file=kurtosis-sequencer-e2e.yml --enclave "$ENCLAVE_NAME" .
 
       - name: Inspect enclave
-        run: kurtosis enclave inspect ${{ env.ENCLAVE_NAME }}
+        run: kurtosis enclave inspect "$ENCLAVE_NAME"
 
       - name: Install polycli
         run: |
           tmp_dir=$(mktemp -d)
-          curl -L https://github.com/0xPolygon/polygon-cli/releases/download/${{ env.POLYCLI_VERSION }}/polycli_${{ env.POLYCLI_VERSION }}_linux_amd64.tar.gz | tar -xz -C "$tmp_dir"
+          curl -L "https://github.com/0xPolygon/polygon-cli/releases/download/${POLYCLI_VERSION}/polycli_${POLYCLI_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$tmp_dir"
           mv "$tmp_dir"/* /usr/local/bin/polycli
           rm -rf "$tmp_dir"
           sudo chmod +x /usr/local/bin/polycli

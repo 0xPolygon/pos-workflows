@@ -12,20 +12,23 @@ runs:
     - name: Check if the enclave exists
       id: enclave-check
       shell: bash
+      env:
+        ENCLAVE: ${{ inputs.enclave_name }}
       run: |
-        if kurtosis enclave inspect "${{ inputs.enclave_name }}" > /dev/null 2>&1; then
+        if kurtosis enclave inspect "${ENCLAVE}" > /dev/null 2>&1; then
           echo "ENCLAVE_EXISTS=true" >> "${GITHUB_OUTPUT}"
         else
           echo "ENCLAVE_EXISTS=false" >> "${GITHUB_OUTPUT}"
-          echo "Enclave ${{ inputs.enclave_name }} does not exist — skipping diagnostics."
+          echo "Enclave ${ENCLAVE} does not exist — skipping diagnostics."
         fi
 
     - name: Collect network diagnostics
       if: steps.enclave-check.outputs.ENCLAVE_EXISTS == 'true'
       shell: bash
+      env:
+        ENCLAVE: ${{ inputs.enclave_name }}
       run: |
         set +e
-        ENCLAVE="${{ inputs.enclave_name }}"
         OUT="./network-diagnostics.txt"
 
         {
@@ -157,9 +160,10 @@ runs:
     - name: Dump devnet state
       if: steps.enclave-check.outputs.ENCLAVE_EXISTS == 'true'
       shell: bash
+      env:
+        ENCLAVE: ${{ inputs.enclave_name }}
       run: |
         set +e
-        ENCLAVE="${{ inputs.enclave_name }}"
         DUMP_DIR="./devnet-state"
         rm -rf "${DUMP_DIR}"
         mkdir -p "${DUMP_DIR}"
